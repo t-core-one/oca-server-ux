@@ -104,10 +104,18 @@ class MassEditingWizard(models.TransientModel):
             dynamic_fields["selection__" + line.field_id.name] = fields.Selection(
                 [()], default="ignore"
             )
+        # The dynamic fields are not set up on the model (no model_name), so
+        # the registry must compute its field triggers before they are added,
+        # otherwise resolving their dependencies raises KeyError: None
+        self.pool._field_triggers  # pylint: disable=pointless-statement
         self._fields.update(dynamic_fields)
-        res = super().onchange(values, field_name, field_onchange)
-        for field in dynamic_fields:
-            self._fields.pop(field)
+        try:
+            res = super().onchange(values, field_name, field_onchange)
+        finally:
+            # Never leave them behind: the registry is shared by every request
+            # of this worker, which would then fail on any field trigger
+            for field in dynamic_fields:
+                self._fields.pop(field, None)
         return res
 
     @api.model

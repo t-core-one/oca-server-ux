@@ -455,3 +455,20 @@ class TestMassEditing(common.TransactionCase):
                 self.env[action["res_model"]].with_context(
                     **literal_eval(action["context"]),
                 ).create(vals)
+
+    def test_onchange_fresh_registry(self):
+        """The wizard onchange works when the registry has not computed its
+        field triggers yet (fresh worker), and leaves no dynamic field behind"""
+        self.registry.__dict__.pop("_field_triggers", None)
+        wizard_model = self.MassEditingWizard.with_context(
+            server_action_id=self.mass_editing_user.id,
+            active_ids=self.user.ids,
+            original_active_ids=self.user.ids,
+        )
+        wizard_model.onchange({}, [], {"selection__email": "", "message": ""})
+        self.assertFalse(
+            [fname for fname in wizard_model._fields if fname.startswith("selection__")]
+        )
+        # field triggers of the registry still resolve, so writes keep working
+        self.registry.__dict__.pop("_field_triggers", None)
+        self.ResPartner.create({"name": "After mass edit"})
